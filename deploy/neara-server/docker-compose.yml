@@ -1,0 +1,77 @@
+# Neara v2 一体化服务端（UDP 4433 中继 + 账号/设备互信 API + Web 控制台）
+# 注意：airhand 挂载原有 ./data:/data 以保持已生成的 TLS 证书指纹不变。
+services:
+  airhand:
+    image: ghcr.io/sqlpxc/airhand-server:${AIRHAND_VERSION:-0.4.4}
+    build:
+      context: ../..
+      dockerfile: server/Dockerfile
+    container_name: neara-v2-relay
+    restart: unless-stopped
+    ports:
+      - "4433:4433/udp"
+    volumes:
+      - ./data:/data
+    environment:
+      RUST_LOG: info
+      AIRHAND_CERT_NAMES: ${AIRHAND_CERT_NAMES:-neara-relay,localhost}
+      AIRHAND_MAX_SESSIONS: "4"
+      AIRHAND_MAX_FILE_SIZE: "200MiB"
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  neara-account:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: neara-v2-account
+    restart: unless-stopped
+    ports:
+      - "${NEARA_ACCOUNT_PORT:-8443}:8443/tcp"
+    volumes:
+      - ./account-data:/data
+    environment:
+      NEARA_BIND_HOST: "0.0.0.0"
+      NEARA_PORT: "8443"
+      NEARA_DB_PATH: "/data/neara_account.db"
+      NEARA_ALLOW_REGISTER: "${NEARA_ALLOW_REGISTER:-true}"
+      NEARA_ONLINE_TTL_SEC: "45"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8443/health').read()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  neara-web:
+    image: ghcr.io/sqlpxc/airhand-web:${AIRHAND_VERSION:-0.4.4}
+    build:
+      context: ../..
+      dockerfile: web/Dockerfile
+    container_name: neara-v2-web
+    restart: unless-stopped
+    depends_on:
+      - airhand
+    ports:
+      - "${NEARA_WEB_PORT:-8080}:8080/tcp"
+    volumes:
+      - ./web-data:/data
+    environment:
+      AIRHAND_SERVER: ${AIRHAND_SERVER:-airhand:4433}
+      AIRHAND_SERVER_FP: ${AIRHAND_SERVER_FP:-}
+      AIRHAND_NAME: ${NEARA_WEB_NAME:-Neara Web}
+      AIRHAND_WEB_PASSWORD: ${NEARA_WEB_PASSWORD:-}
+      AIRHAND_WEB_CERT_NAMES: ${NEARA_WEB_CERT_NAMES:-localhost}
+      RUST_LOG: info
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"

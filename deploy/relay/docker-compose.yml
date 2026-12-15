@@ -1,0 +1,22 @@
+# Neara v2 M0 云服务器中继（基于 Airhand v0.4.4 协议 v10，纯 QUIC UDP 4433）
+# 启动：docker compose up -d
+# 提取证书 SHA-256 指纹：docker compose logs airhand | grep -i fingerprint
+services:
+  airhand:
+    image: ghcr.io/sqlpxc/airhand-server:${AIRHAND_VERSION:-0.4.4}
+    container_name: neara-v2-relay
+    restart: unless-stopped
+    ports:
+      - "4433:4433/udp"
+    volumes:
+      - ./data:/data
+    environment:
+      RUST_LOG: info
+      AIRHAND_CERT_NAMES: ${AIRHAND_CERT_NAMES:-neara-relay,localhost}
+      AIRHAND_MAX_SESSIONS: "4"
+      AIRHAND_MAX_FILE_SIZE: "200MiB"
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
